@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>IG FLY Upsell Visual Trainer</title>
+    <style>
+        :root {
+            --bg-dark: #0f172a; --bg-panel: #1e293b; --bg-zone: #334155;
+            --accent-blue: #3b82f6; --accent-green: #10b981; --accent-red: #ef4444; --accent-warn: #f59e0b;
+            --text-light: #f8fafc;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg-dark); color: var(--text-light); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        h2, h3, h4 { margin: 0 0 10px 0; }
+        .panel { padding: 20px; overflow-y: auto; box-sizing: border-box; }
+        .col-left { width: 45%; background-color: var(--bg-panel); border-right: 2px solid #000; }
+        .col-mid { width: 20%; background-color: #0f172a; border-right: 2px solid #000; display: flex; flex-direction: column; align-items: center; }
+        .col-right { width: 35%; background-color: #e2e8f0; color: #0f172a; display: flex; flex-direction: column; }
+        
+        /* Item Pile */
+        .item-card { background: #475569; border: 2px solid transparent; border-radius: 8px; padding: 10px; width: 70px; text-align: center; cursor: grab; margin: 5px; display: inline-block; user-select: none; color: white; position: relative; }
+        .item-card:hover { border-color: var(--accent-blue); transform: translateY(-2px); }
+        .item-img { font-size: 32px; margin-bottom: 5px; pointer-events: none; }
+        .item-name { font-size: 12px; font-weight: bold; pointer-events: none; }
+        .item-price { font-size: 12px; color: var(--accent-green); pointer-events: none; }
+        
+        /* Drop Zones */
+        .config-section { background: var(--bg-zone); padding: 15px; border-radius: 8px; margin-bottom: 15px; }
+        .drop-zone { background: #1e293b; border: 2px dashed #64748b; border-radius: 8px; min-height: 80px; padding: 10px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: center; }
+        .drop-zone.dragover { border-color: var(--accent-green); background: #064e3b; }
+        .empty-text { color: #94a3b8; font-size: 12px; pointer-events: none; }
+        
+        /* Tooltips */
+        .toggle-group { display: flex; align-items: center; margin-bottom: 10px; gap: 10px; font-size: 14px; }
+        .tooltip { position: relative; display: inline-block; cursor: help; color: white; background: var(--accent-blue); border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 18px; font-size: 12px; font-weight: bold; }
+        .tooltip .tooltiptext { visibility: hidden; width: 260px; background-color: #f8fafc; color: #0f172a; text-align: left; border-radius: 6px; padding: 10px; position: absolute; z-index: 100; bottom: 125%; left: 50%; margin-left: -130px; opacity: 0; transition: opacity 0.3s; box-shadow: 0 4px 6px rgba(0,0,0,0.3); font-weight: normal; font-size: 13px; border: 2px solid var(--accent-blue); }
+        .tooltip:hover .tooltiptext { visibility: visible; opacity: 1; }
+
+        /* POS UI */
+        .pos-header { background: #334155; color: white; padding: 15px; font-size: 18px; font-weight: bold; text-align: center; }
+        .cart-area { flex: 1; padding: 20px; overflow-y: auto; }
+        .cart-item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: white; border-radius: 6px; margin-bottom: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); font-weight: bold; }
+        .qty-btn { background: #cbd5e1; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        
+        /* Preview Carousel */
+        .pos-preview { background: #f8fafc; border: 2px solid var(--accent-blue); border-radius: 8px; padding: 15px; margin-top: 15px; display: none; box-shadow: 0 -4px 10px rgba(0,0,0,0.1); }
+        .preview-title { font-size: 14px; font-weight: bold; color: #334155; margin-bottom: 10px; border-bottom: 2px solid #cbd5e1; padding-bottom: 5px; }
+        .preview-btn { background: white; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center; cursor: pointer; width: 100px; display: inline-block; margin-right: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .preview-btn:hover { border-color: var(--accent-blue); }
+        .price-tag { display: block; margin-top: 5px; font-size: 12px; font-weight: bold; padding: 3px; border-radius: 4px; }
+        .tag-extra { background: #fee2e2; color: #991b1b; }
+        .tag-save { background: #dcfce3; color: #166534; }
+        .tag-normal { color: var(--accent-green); }
+        .remove-x { position: absolute; top: -5px; right: -5px; background: red; color: white; border-radius: 50%; width: 15px; height: 15px; font-size: 10px; line-height: 15px; text-align: center; cursor: pointer; display: none; }
+        .item-card:not([data-origin="pile"]):hover .remove-x { display: block; }
+
+    </style>
+</head>
+<body>
+
+    <div class="panel col-left">
+        <h2>⚙️ Configuration Rules (Drag items here)</h2>
+        
+        <div class="config-section">
+            <h3 style="border-bottom: 1px solid #64748b; padding-bottom: 5px;">1. Menu Item Config</h3>
+            
+            <div class="toggle-group">
+                <label><input type="checkbox" id="tgl-price-diff" checked onchange="updatePOS()"> Show Price Difference text</label>
+                <div class="tooltip">❓<span class="tooltiptext"><b>ON:</b> Shows "Extra $20" or "Save $5" based on Quantity * Price difference.<br><b>OFF:</b> Shows the actual total price of the new item.</span></div>
+            </div>
+            <div class="toggle-group">
+                <label><input type="checkbox" id="tgl-higher-only" onchange="updatePOS()"> Only allow Higher Price for Upsell</label>
+                <div class="tooltip">❓<span class="tooltiptext"><b>ON:</b> Blocks dragging cheaper items into the Upsell box.</span></div>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <div style="flex: 1;">
+                    <h4>🎯 Source (Max 1)</h4>
+                    <div class="drop-zone" id="z-source" data-max="1"></div>
+                </div>
+                <div style="flex: 1.2;">
+                    <h4>⬆️ Upsell (Replaces)</h4>
+                    <div class="drop-zone" id="z-upsell" data-max="5"></div>
+                </div>
+                <div style="flex: 1.2;">
+                    <h4>➕ Cross-Sell (Adds)</h4>
+                    <div class="drop-zone" id="z-cross" data-max="5"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="config-section">
+            <h3 style="border-bottom: 1px solid #64748b; padding-bottom: 5px;">2. Check Level Config</h3>
+            
+            <div class="toggle-group">
+                <label><input type="checkbox" id="tgl-exact-match" onchange="updatePOS()"> Exact Match Required</label>
+                <div class="tooltip">❓<span class="tooltiptext"><b>ON:</b> Cart must contain ONLY the Included items. Extra items will break the rule.<br><b>OFF:</b> Cart just needs to contain the Included items, extra items are fine.</span></div>
+            </div>
+
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <div style="flex: 1.5;">
+                    <h4>📋 Conditions (Include/Exclude)</h4>
+                    <div class="drop-zone" id="z-check-cond" data-max="5"></div>
+                </div>
+                <div style="flex: 1;">
+                    <h4>🎁 Triggered Cross-Sell</h4>
+                    <div class="drop-zone" id="z-check-cross" data-max="5"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel col-mid">
+        <h3 style="text-align: center;">📦 Item Pile</h3>
+        <p style="font-size: 12px; color: #94a3b8; text-align: center;">Drag to configure.<br>Click to add to Cart.</p>
+        <div id="item-pile" style="display: flex; flex-wrap: wrap; justify-content: center; gap: 5px;">
+            </div>
+        <button onclick="clearCart()" style="margin-top: 20px; padding: 10px; background: var(--accent-red); color: white; border: none; border-radius: 6px; cursor: pointer; width: 80%;">🗑️ Clear Cart</button>
+    </div>
+
+    <div class="panel col-right" style="padding: 0;">
+        <div class="pos-header">📱 IG FLY / 12UX Screen</div>
+        <div class="cart-area">
+            <h3 style="margin-top: 0; border-bottom: 2px solid #cbd5e1; padding-bottom: 5px;">Current Check</h3>
+            <div id="cart-list">
+                <p style="color: gray; font-size: 14px; text-align: center;">Cart is empty. Click items in the pile to add.</p>
+            </div>
+            <div style="text-align: right; font-size: 20px; font-weight: bold; margin-top: 15px;">
+                Total: $<span id="cart-total">0</span>
+            </div>
+
+            <div class="pos-preview" id="pos-preview">
+                <div class="preview-title" id="preview-title">Suggestions</div>
+                <div id="preview-content"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. Database
+        const db = [
+            { id: 'i1', name: 'Burger', price: 10, img: '🍔' },
+            { id: 'i2', name: 'Pizza', price: 15, img: '🍕' },
+            { id: 'i3', name: 'Salad', price: 8, img: '🥗' },
+            { id: 'i4', name: 'Fries', price: 4, img: '🍟' },
+            { id: 'i5', name: 'Soda', price: 3, img: '🥤' },
+            { id: 'i6', name: 'Coffee', price: 5, img: '☕' },
+            { id: 'i7', name: 'Combo', price: 18, img: '🍱' },
+            { id: 'i8', name: 'Cake', price: 6, img: '🍰' },
+            { id: 'i9', name: 'Ice Cream', price: 5, img: '🍦' },
+            { id: 'i10', name: 'Beer', price: 7, img: '🍺' }
+        ];
+
+        let cart = []; // Array of { id, qty }
+
+        // 2. Initialize Pile
+        function initPile() {
+            const pile = document.getElementById('item-pile');
+            db.forEach(item => {
+                const div = createCard(item, 'pile');
+                div.onclick = () => { addToCart(item.id); }; // Click to add to cart
+                pile.appendChild(div);
+            });
+            setupDnD();
+        }
+
+        function createCard(item, origin) {
+            const div = document.createElement('div');
+            div.className = 'item-card';
+            div.draggable = true;
+            div.dataset.id = item.id;
+            div.dataset.price = item.price;
+            div.dataset.origin = origin;
+            div.innerHTML = `
+                <div class="remove-x" onclick="removeCard(this, event)">X</div>
+                <div class="item-img">${item.img}</div>
+                <div class="item-name">${item.name}</div>
+                <div class="item-price">$${item.price}</div>
+            `;
+            
+            if (origin === 'z-check-cond') {
+                div.innerHTML += `
+                    <select style="margin-top:5px; font-size:10px; padding:2px; width:100%; color:black;" onchange="updatePOS()">
+                        <option value="include">Include</option>
+                        <option value="exclude">Exclude</option>
+                    </select>
+                `;
+            }
+
+            div.addEventListener('dragstart', e => {
+                e.dataTransfer.setData('id', item.id);
+            });
+            return div;
+        }
+
+        function removeCard(btn, e) {
+            e.stopPropagation();
+            btn.parentElement.remove();
+            updatePOS();
+        }
+
+        // 3. Drag and Drop Setup
+        function setupDnD() {
+            const zones = document.querySelectorAll('.drop-zone');
+            zones.forEach(zone => {
+                zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+                zone.addEventListener('dragleave', e => { zone.classList.remove('dragover'); });
+                zone.addEventListener('drop', e => {
+                    e.preventDefault();
+                    zone.classList.remove('dragover');
+                    
+                    const id = e.dataTransfer.getData('id');
+                    const item = db.find(i => i.id === id);
+                    
+                    // Capacity check
+                    if (zone.children.length >= parseInt(zone.dataset.max)) return;
+
+                    // Higher Price Rule Check
+                    if (zone.id === 'z-upsell' && document.getElementById('tgl-higher-only').checked) {
+                        const sourceCard = document.querySelector('#z-source .item-card');
+                        if (sourceCard && item.price < parseFloat(sourceCard.dataset.price)) {
+                            alert("Blocked: Upsell item must be same or higher price than source.");
+                            return;
+                        }
+                    }
+
+                    zone.appendChild(createCard(item, zone.id));
+                    updatePOS();
+                });
+            });
+        }
+
+        // 4. Cart Logic
+        function addToCart(id) {
+            let existing = cart.find(c => c.id === id);
+            if (existing) existing.qty++;
+            else cart.push({ id, qty: 1 });
+            updatePOS();
+        }
+
+        function changeQty(id, delta) {
+            let existing = cart.find(c => c.id === id);
+            if (existing) {
+                existing.qty += delta;
+                if (existing.qty <= 0) cart = cart.filter(c => c.id !== id);
+            }
+            updatePOS();
+        }
+
+        function clearCart() {
+            cart = [];
+            updatePOS();
+        }
+
+        // 5. The Brains (Evaluating Rules & UI)
+        function updatePOS() {
+            // Render Cart list
+            const cartDiv = document.getElementById('cart-list');
+            if (cart.length === 0) {
+                cartDiv.innerHTML = '<p style="color: gray; font-size: 14px; text-align: center;">Cart is empty. Click items in the pile to add.</p>';
+                document.getElementById('cart-total').innerText = "0";
+                document.getElementById('pos-preview').style.display = 'none';
+                return;
+            }
+
+            let total = 0;
+            cartDiv.innerHTML = cart.map(c => {
+                const item = db.find(i => i.id === c.id);
+                total += (item.price * c.qty);
+                return `
+                    <div class="cart-item-row">
+                        <div>${item.img} ${item.name} <span style="color:gray; font-size:12px;">($${item.price})</span></div>
+                        <div>
+                            <button class="qty-btn" onclick="changeQty('${c.id}', -1)">-</button>
+                            <span style="margin: 0 10px;">${c.qty}</span>
+                            <button class="qty-btn" onclick="changeQty('${c.id}', 1)">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            document.getElementById('cart-total').innerText = total;
+
+            evaluateRules();
+        }
+
+        function evaluateRules() {
+            const preview = document.getElementById('pos-preview');
+            const previewContent = document.getElementById('preview-content');
+            previewContent.innerHTML = "";
+            let triggered = false;
+
+            // --- A. MENU ITEM RULES ---
+            const sourceEl = document.querySelector('#z-source .item-card');
+            if (sourceEl) {
+                const sourceId = sourceEl.dataset.id;
+                // Check if source is in cart
+                const cartItem = cart.find(c => c.id === sourceId);
+                if (cartItem) {
+                    const baseItem = db.find(i => i.id === sourceId);
+                    const upsells = Array.from(document.querySelectorAll('#z-upsell .item-card')).map(el => db.find(i => i.id === el.dataset.id));
+                    const cross = Array.from(document.querySelectorAll('#z-cross .item-card')).map(el => db.find(i => i.id === el.dataset.id));
+                    const showDiff = document.getElementById('tgl-price-diff').checked;
+
+                    let html = `<div style="font-size: 12px; color: gray; margin-bottom: 5px;">Because you ordered ${baseItem.name}:</div>`;
+                    
+                    upsells.forEach(u => {
+                        let priceMath = u.price * cartItem.qty;
+                        let tagHtml = `<span class="price-tag tag-normal">$${priceMath}</span>`;
+                        
+                        if (showDiff) {
+                            let diff = (u.price - baseItem.price) * cartItem.qty;
+                            if (diff > 0) tagHtml = `<span class="price-tag tag-extra">Extra $${diff}</span>`;
+                            else if (diff < 0) tagHtml = `<span class="price-tag tag-save">Save $${Math.abs(diff)}</span>`;
+                            else tagHtml = ``; // Same price = no text
+                        }
+
+                        html += `
+                            <div class="preview-btn" onclick="applyUpsell('${baseItem.id}', '${u.id}')">
+                                <div style="font-size:24px;">${u.img}</div>
+                                <div style="font-size:12px; font-weight:bold;">Upgrade to ${u.name}</div>
+                                ${tagHtml}
+                            </div>
+                        `;
+                    });
+
+                    cross.forEach(c => {
+                        html += `
+                            <div class="preview-btn" onclick="addToCart('${c.id}')">
+                                <div style="font-size:24px;">${c.img}</div>
+                                <div style="font-size:12px; font-weight:bold;">Add ${c.name}</div>
+                                <span class="price-tag tag-normal">+$${c.price}</span>
+                            </div>
+                        `;
+                    });
+
+                    if (upsells.length > 0 || cross.length > 0) {
+                        previewContent.innerHTML += html;
+                        triggered = true;
+                    }
+                }
+            }
+
+            // --- B. CHECK LEVEL RULES ---
+            const condEls = Array.from(document.querySelectorAll('#z-check-cond .item-card'));
+            const checkCross = Array.from(document.querySelectorAll('#z-check-cross .item-card')).map(el => db.find(i => i.id === el.dataset.id));
+            
+            if (condEls.length > 0 && checkCross.length > 0) {
+                let passes = true;
+                const exactMatch = document.getElementById('tgl-exact-match').checked;
+                let includeCount = 0;
+
+                condEls.forEach(el => {
+                    let id = el.dataset.id;
+                    let rule = el.querySelector('select').value;
+                    let inCart = cart.some(c => c.id === id);
+                    
+                    if (rule === 'include') {
+                        includeCount++;
+                        if (!inCart) passes = false;
+                    }
+                    if (rule === 'exclude' && inCart) passes = false;
+                });
+
+                if (passes && exactMatch) {
+                    // Check if cart has ANY items not in the 'Include' list
+                    if (cart.length > includeCount) passes = false;
+                }
+
+                if (passes) {
+                    let html = `<div style="font-size: 12px; color: gray; margin-top: 15px; margin-bottom: 5px; border-top: 1px dashed #ccc; padding-top: 5px;">Check Level Suggestion:</div>`;
+                    checkCross.forEach(c => {
+                        html += `
+                            <div class="preview-btn" onclick="addToCart('${c.id}')">
+                                <div style="font-size:24px;">${c.img}</div>
+                                <div style="font-size:12px; font-weight:bold;">Add ${c.name}</div>
+                                <span class="price-tag tag-normal">+$${c.price}</span>
+                            </div>
+                        `;
+                    });
+                    previewContent.innerHTML += html;
+                    triggered = true;
+                }
+            }
+
+            preview.style.display = triggered ? 'block' : 'none';
+        }
+
+        // Upsell Replacement Logic (Retains Quantity)
+        function applyUpsell(sourceId, upsellId) {
+            let existingSource = cart.find(c => c.id === sourceId);
+            if (existingSource) {
+                let qtyToTransfer = existingSource.qty;
+                // Remove source
+                cart = cart.filter(c => c.id !== sourceId);
+                // Add Upsell
+                let existingUpsell = cart.find(c => c.id === upsellId);
+                if (existingUpsell) existingUpsell.qty += qtyToTransfer;
+                else cart.push({ id: upsellId, qty: qtyToTransfer });
+                updatePOS();
+            }
+        }
+
+        window.onload = initPile;
+    </script>
+</body>
+</html>
